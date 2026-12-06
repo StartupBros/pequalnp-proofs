@@ -1,402 +1,353 @@
 import Mathlib
 import PEqualNP.Defs
 
-namespace PEqualNP.Outside.L_clb_813_aux
+-- adapted from L_clb_792 (split lemma, itself adapted from merged L_clb_470)
+namespace PEqualNP.Outside.L_clb_813
 
-open PEqualNP.CircuitLowerBounds
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
 
-def step (w : List Bool) (g : Gate) : List Bool :=
+def stp (w : List Bool) (g : Gate) : List Bool :=
   w ++ [g.op.eval (g.inputs.map fun i => w.getD i false)]
 
-def wiresOf (gs : List Gate) (w : List Bool) : List Bool := gs.foldl step w
+theorem wires_eq (C : Circuit) (x : List Bool) : C.wires x = C.gates.foldl stp x := rfl
 
-def rg (ρ : ℕ → Bool) (k : ℕ) (g : Gate) : Gate :=
-  match g.op with
-  | GateOp.not => ⟨if ρ k then GateOp.and else GateOp.or, []⟩
-  | _ => g
+theorem len_foldl : ∀ (gs : List Gate) (w : List Bool), (gs.foldl stp w).length = w.length + gs.length
+  | [], w => by simp
+  | g :: gs, w => by
+    rw [List.foldl_cons, len_foldl gs]; simp [stp]; omega
 
-def replG (ρ : ℕ → Bool) : ℕ → List Gate → List Gate
-  | _, [] => []
-  | k, g :: gs => rg ρ k g :: replG ρ (k + 1) gs
+theorem getD_snoc_lt (w : List Bool) (v : Bool) (i : ℕ) (h : i < w.length) :
+    (w ++ [v]).getD i false = w.getD i false := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left h]
 
-def addOrs (n : ℕ) : Circuit → List ℕ → Circuit
-  | C, [] => C
-  | C, i :: W => addOrs n ⟨C.gates ++ [⟨GateOp.or, [C.output, i]⟩], n + C.gates.length⟩ W
+theorem getD_snoc_eq (w : List Bool) (v : Bool) :
+    (w ++ [v]).getD w.length false = v := by
+  simp [List.getD_eq_getElem?_getD]
 
-def cnt (gs : List Gate) : ℕ := (gs.filter (fun g => g.op.eval [true] = false)).length
+theorem getD_ge (w : List Bool) (i : ℕ) (h : w.length ≤ i) : w.getD i false = false := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none h]
 
-def LE' (u v : List Bool) : Prop := ∀ i, u.getD i false = true → v.getD i false = true
+theorem getD_foldl_lt : ∀ (gs : List Gate) (w : List Bool) (i : ℕ), i < w.length →
+    (gs.foldl stp w).getD i false = w.getD i false
+  | [], w, i, _ => rfl
+  | g :: gs, w, i, h => by
+    rw [List.foldl_cons, getD_foldl_lt gs (stp w g) i (by simp [stp]; omega)]
+    exact getD_snoc_lt _ _ _ h
 
-def le' {n : ℕ} (h x : Fin n → Bool) : Prop := ∀ i, h i = true → x i = true
+def MonoGate (g : Gate) : Prop := g.op = GateOp.and ∨ g.op = GateOp.or
 
-def Mv (ρ : ℕ → Bool) (m out : ℕ) (W : List ℕ) (gs : List Gate) (w : List Bool) : Bool :=
-  (wiresOf (replG ρ m gs) w).getD out false ||
-    W.any (fun i => (wiresOf (replG ρ m gs) w).getD i false)
+def LeW (w1 w2 : List Bool) : Prop := ∀ i, w1.getD i false = true → w2.getD i false = true
 
-lemma wiresOf_cons (g : Gate) (gs : List Gate) (w : List Bool) :
-    wiresOf (g :: gs) w = wiresOf gs (step w g) := rfl
-
-lemma getD_snoc (l : List Bool) (a : Bool) (i : ℕ) (hi : i < l.length) :
-    (l ++ [a]).getD i false = l.getD i false := by
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
-
-lemma wiresOf_prefix (gs : List Gate) : ∀ (w : List Bool) (i : ℕ), i < w.length →
-    (wiresOf gs w).getD i false = w.getD i false := by
-  induction gs with
-  | nil => intro w i _; rfl
-  | cons g gs ih =>
-    intro w i hi
-    rw [wiresOf_cons, ih _ i (by simp [step]; omega)]
-    exact getD_snoc _ _ _ hi
-
-lemma replG_congr (gs : List Gate) : ∀ (ρ ρ' : ℕ → Bool) (k : ℕ),
-    (∀ j, k ≤ j → ρ j = ρ' j) → replG ρ k gs = replG ρ' k gs := by
-  induction gs with
-  | nil => intros; rfl
-  | cons g gs ih =>
-    intro ρ ρ' k h
-    simp only [replG]
-    rw [ih ρ ρ' (k + 1) (fun j hj => h j (by omega))]
-    congr 1
-    simp only [rg, h k le_rfl]
-
-lemma replG_length (ρ : ℕ → Bool) (gs : List Gate) : ∀ k, (replG ρ k gs).length = gs.length := by
-  induction gs with
-  | nil => intro; rfl
-  | cons g gs ih => intro k; simp [replG, ih]
-
-lemma LE'_snoc (u v : List Bool) (a b : Bool) (huv : LE' u v) (hl : u.length = v.length)
-    (hab : a = true → b = true) : LE' (u ++ [a]) (v ++ [b]) := by
-  intro i hi
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_append] at hi ⊢
-  have h1 := huv i
-  simp only [List.getD_eq_getElem?_getD] at h1
-  by_cases hu : i < u.length
-  · have hv : i < v.length := hl ▸ hu
-    simp only [hu, hv, ite_true] at hi ⊢
-    exact h1 hi
-  · have hv : ¬ i < v.length := hl ▸ hu
-    simp only [hu, hv, ite_false] at hi ⊢
-    rw [← hl] at ⊢
-    rcases Nat.eq_or_lt_of_le (Nat.le_of_not_lt hu) with h | h
-    · subst h; simp at hi ⊢; exact hab hi
-    · have : 0 < i - u.length := by omega
-      simp [this.ne'] at hi
-
-lemma gate_mono (g : Gate) (hop : g.op = GateOp.and ∨ g.op = GateOp.or) (u v : List Bool)
-    (huv : LE' u v) :
-    g.op.eval (g.inputs.map fun i => u.getD i false) = true →
-      g.op.eval (g.inputs.map fun i => v.getD i false) = true := by
-  rcases hop with hop | hop <;> rw [hop] <;> simp only [GateOp.eval]
-  · simp only [List.all_eq_true, List.mem_map, id]
-    rintro h b ⟨i, hi, rfl⟩
-    exact huv i (h _ ⟨i, hi, rfl⟩)
-  · simp only [List.any_eq_true, List.mem_map, id]
+theorem eval_mono (g : Gate) (hg : MonoGate g) (w1 w2 : List Bool) (h : LeW w1 w2) :
+    g.op.eval (g.inputs.map fun i => w1.getD i false) = true →
+    g.op.eval (g.inputs.map fun i => w2.getD i false) = true := by
+  rcases hg with hg | hg <;> rw [hg] <;> simp only [GateOp.eval]
+  · simp only [List.all_eq_true, List.mem_map]
+    rintro H b ⟨i, hi, rfl⟩
+    have := H _ ⟨i, hi, rfl⟩
+    simpa using h i (by simpa using this)
+  · simp only [List.any_eq_true, List.mem_map]
     rintro ⟨b, ⟨i, hi, rfl⟩, hb⟩
-    exact ⟨_, ⟨i, hi, rfl⟩, huv i hb⟩
+    exact ⟨_, ⟨i, hi, rfl⟩, by simpa using h i (by simpa using hb)⟩
 
-lemma head_mono (l : List ℕ) (u v : List Bool) (huv : LE' u v) :
-    (l.map fun i => u.getD i false).headD false = true →
-      (l.map fun i => v.getD i false).headD false = true := by
-  cases l with
+theorem foldl_mono : ∀ (gs : List Gate), (∀ g ∈ gs, MonoGate g) → ∀ (w1 w2 : List Bool),
+    w1.length = w2.length → LeW w1 w2 → LeW (gs.foldl stp w1) (gs.foldl stp w2)
+  | [], _, w1, w2, _, h => h
+  | g :: gs, hm, w1, w2, hl, h => by
+    simp only [List.foldl_cons]
+    apply foldl_mono gs (fun g' hg' => hm g' (List.mem_cons_of_mem _ hg')) _ _ (by simp [stp, hl])
+    intro i hi
+    simp only [stp] at hi ⊢
+    rcases lt_trichotomy i w1.length with h1 | h1 | h1
+    · rw [getD_snoc_lt _ _ _ h1] at hi; rw [getD_snoc_lt _ _ _ (hl ▸ h1)]; exact h i hi
+    · subst h1; rw [getD_snoc_eq] at hi; rw [hl, getD_snoc_eq]
+      exact eval_mono g (hm g (List.mem_cons_self ..)) w1 w2 h hi
+    · rw [getD_ge _ _ (by simp; omega)] at hi; exact absurd hi (by simp)
+
+theorem leW_ofFn (n : ℕ) (x y : Fin n → Bool) (h : ∀ i : Fin n, x i = true → y i = true) :
+    LeW (List.ofFn x) (List.ofFn y) := by
+  intro i hi
+  by_cases hin : i < n
+  · simp [List.getD_eq_getElem?_getD, hin] at hi ⊢
+    exact h ⟨i, hin⟩ hi
+  · rw [getD_ge _ _ (by simp; omega)] at hi; exact absurd hi (by simp)
+
+theorem foldl_replace (pre post : List Gate) (g g' : Gate) (w : List Bool)
+    (h : g'.op.eval (g'.inputs.map fun i => (pre.foldl stp w).getD i false) =
+      g.op.eval (g.inputs.map fun i => (pre.foldl stp w).getD i false)) :
+    (pre ++ g' :: post).foldl stp w = (pre ++ g :: post).foldl stp w := by
+  simp only [List.foldl_append, List.foldl_cons, stp, h]
+
+theorem exists_first {α : Type*} (p : α → Prop) [DecidablePred p] : ∀ (l : List α), (∃ a ∈ l, p a) →
+    ∃ pre a post, l = pre ++ a :: post ∧ p a ∧ ∀ b ∈ pre, ¬ p b
+  | [], ⟨a, ha, _⟩ => by simp at ha
+  | c :: l, ⟨a, ha, hpa⟩ => by
+    by_cases hc : p c
+    · exact ⟨[], c, l, rfl, hc, by simp⟩
+    · have : ∃ a ∈ l, p a := by
+        rcases List.mem_cons.1 ha with rfl | h
+        · exact absurd hpa hc
+        · exact ⟨a, h, hpa⟩
+      obtain ⟨pre, b, post, rfl, hb, hpre⟩ := exists_first p l this
+      refine ⟨c :: pre, b, post, rfl, hb, ?_⟩
+      intro d hd
+      rcases List.mem_cons.1 hd with rfl | h
+      · exact hc
+      · exact hpre d h
+
+def notCount (C : Circuit) : ℕ := (C.gates.filter (fun g => g.op.eval [true] = false)).length
+
+def LeF {n : ℕ} (x y : Fin n → Bool) : Prop := ∀ i : Fin n, x i = true → y i = true
+
+theorem not_val (g : Gate) (hg : g.op = GateOp.not) (W : List Bool) :
+    g.op.eval (g.inputs.map fun i => W.getD i false) = !(W.getD (g.inputs.headD W.length) false) := by
+  rw [hg]; simp only [GateOp.eval]
+  cases g.inputs with
   | nil => simp
-  | cons i l => simp only [List.map_cons, List.headD_cons]; exact huv i
+  | cons i l => simp
 
-lemma pickW (inputs : List ℕ) (m : ℕ) : ∃ I : List ℕ, I.length ≤ 1 ∧ (∀ i ∈ I, i < m) ∧
-    ∀ w : List Bool, w.length = m → ∀ V : List Bool, (∀ i < m, V.getD i false = w.getD i false) →
-      (inputs.map fun i => w.getD i false).headD false = I.any (fun i => V.getD i false) := by
-  cases inputs with
-  | nil => exact ⟨[], by simp, by simp, by intros; simp⟩
-  | cons i l =>
-    by_cases hi : i < m
-    · refine ⟨[i], by simp, by simpa using hi, ?_⟩
-      intro w _ V hV
-      simp only [List.map_cons, List.headD_cons, List.any_cons, List.any_nil, Bool.or_false]
-      exact (hV i hi).symm
-    · refine ⟨[], by simp, by simp, ?_⟩
-      intro w hw V _
-      simp only [List.map_cons, List.headD_cons, List.any_nil]
-      rw [List.getD_eq_default]
-      omega
+theorem split (n : ℕ) (C : Circuit) (hC : FanInTwo C) (hc : 0 < notCount C) :
+    ∃ (Bv : (Fin n → Bool) → Bool) (C0 D : Circuit),
+      (∀ x y : Fin n → Bool, LeF x y → Bv x = true → Bv y = true) ∧
+      FanInTwo C0 ∧ C0.size = C.size ∧ notCount C0 + 1 = notCount C ∧
+      (∀ x, Bv x = true → C0.eval (List.ofFn x) = C.eval (List.ofFn x)) ∧
+      FanInTwo D ∧ D.size = C.size + 1 ∧ notCount D + 1 = notCount C ∧
+      (∀ x, Bv x = false → D.eval (List.ofFn x) = C.eval (List.ofFn x)) ∧
+      (∀ x, Bv x = true → D.eval (List.ofFn x) = true) := by
+  classical
+  have hex : ∃ g ∈ C.gates, g.op = GateOp.not := by
+    unfold notCount at hc
+    obtain ⟨g, hg⟩ := List.exists_mem_of_length_pos hc
+    rw [List.mem_filter] at hg
+    refine ⟨g, hg.1, ?_⟩
+    rcases hC g hg.1 with ⟨hop, -⟩
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hop
+    rcases hop with h | h | h <;> simp [h, GateOp.eval] at hg ⊢
+  obtain ⟨pre, g, post, hgs, hgn, hpre⟩ := exists_first (fun g : Gate => g.op = GateOp.not) _ hex
+  have hpreM : ∀ b ∈ pre, MonoGate b := by
+    intro b hb
+    rcases hC b (by rw [hgs]; simp [hb]) with ⟨hop, -⟩
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hop
+    have := hpre b hb
+    unfold MonoGate; tauto
+  let m := n + pre.length
+  let k := g.inputs.headD m
+  let W : (Fin n → Bool) → List Bool := fun x => pre.foldl stp (List.ofFn x)
+  have hWl : ∀ x, (W x).length = m := by intro x; simp [W, m, len_foldl]
+  let Bv : (Fin n → Bool) → Bool := fun x => (W x).getD k false
+  let g0 : Gate := ⟨GateOp.or, []⟩
+  let g1 : Gate := ⟨GateOp.and, []⟩
+  let C0 : Circuit := ⟨pre ++ g0 :: post, C.output⟩
+  let C1 : Circuit := ⟨pre ++ g1 :: post, C.output⟩
+  let gor : Gate := ⟨GateOp.or, (if k < m then [k] else []) ++ [C.output]⟩
+  let D : Circuit := ⟨C1.gates ++ [gor], n + C.size⟩
+  have hnv : ∀ x, g.op.eval (g.inputs.map fun i => (W x).getD i false) = !(Bv x) := by
+    intro x; rw [not_val g hgn, hWl]
+  have hcount : notCount C = notCount C0 + 1 := by
+    simp [notCount, C0, g0, hgs, List.filter_append, List.filter_cons, hgn, GateOp.eval]; omega
+  have hcount1 : notCount D = notCount C0 := by
+    simp [notCount, C0, g0, D, C1, g1, gor, List.filter_append, List.filter_cons, GateOp.eval]
+  have hC0w : ∀ x, Bv x = true → C0.wires (List.ofFn x) = C.wires (List.ofFn x) := by
+    intro x hx
+    rw [wires_eq, wires_eq, hgs]
+    apply foldl_replace
+    rw [hnv x, hx]; simp [g0, GateOp.eval]
+  have hC1w : ∀ x, Bv x = false → C1.wires (List.ofFn x) = C.wires (List.ofFn x) := by
+    intro x hx
+    rw [wires_eq, wires_eq, hgs]
+    apply foldl_replace
+    rw [hnv x, hx]; simp [g1, GateOp.eval]
+  have hC1l : ∀ x : Fin n → Bool, (C1.wires (List.ofFn x)).length = n + C.size := by
+    intro x; rw [wires_eq, len_foldl]; simp [C1, Circuit.size, hgs]
+  have hDe : ∀ x : Fin n → Bool, D.eval (List.ofFn x) = (Bv x || C1.eval (List.ofFn x)) := by
+    intro x
+    have hpref : k < m → (C1.wires (List.ofFn x)).getD k false = Bv x := by
+      intro hk
+      rw [wires_eq]
+      simp only [C1, List.foldl_append]
+      exact getD_foldl_lt _ _ _ (by rw [hWl]; exact hk)
+    have hB : ¬ k < m → Bv x = false := fun hk => getD_ge _ _ (by rw [hWl]; omega)
+    unfold Circuit.eval
+    rw [wires_eq]
+    simp only [D, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [← wires_eq]
+    have := getD_snoc_eq (C1.wires (List.ofFn x))
+      (gor.op.eval (gor.inputs.map fun i => (C1.wires (List.ofFn x)).getD i false))
+    rw [hC1l] at this
+    simp only [stp]
+    rw [this]
+    simp only [gor, GateOp.eval]
+    by_cases hk : k < m
+    · simp only [hk, ite_true, List.singleton_append, List.map_cons, List.map_nil, List.any_cons,
+        List.any_nil, id, Bool.or_false]
+      rw [hpref hk]
+    · simp only [hk, ite_false, List.nil_append, List.map_cons, List.map_nil, List.any_cons,
+        List.any_nil, id, Bool.or_false]
+      rw [hB hk]; rfl
+  refine ⟨Bv, C0, D, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x y hxy hx
+    exact foldl_mono pre hpreM _ _ (by simp) (leW_ofFn n x y hxy) k hx
+  · intro b hb
+    simp only [C0, List.mem_append, List.mem_cons] at hb
+    rcases hb with hb | rfl | hb
+    · exact hC b (by rw [hgs]; simp [hb])
+    · simp [g0]
+    · exact hC b (by rw [hgs]; simp [hb])
+  · simp [C0, Circuit.size, hgs]
+  · omega
+  · intro x hx; unfold Circuit.eval; rw [hC0w x hx]
+  · intro b hb
+    simp only [D, C1, List.mem_append, List.mem_cons, List.mem_singleton] at hb
+    rcases hb with (hb | rfl | hb) | hb
+    · exact hC b (by rw [hgs]; simp [hb])
+    · simp [g1]
+    · exact hC b (by rw [hgs]; simp [hb])
+    · simp at hb; subst hb
+      refine ⟨by simp [gor], ?_⟩
+      simp only [gor, List.length_append]; split_ifs <;> simp
+  · simp [D, C1, Circuit.size, hgs]; omega
+  · omega
+  · intro x hx; rw [hDe, hx]; unfold Circuit.eval; rw [hC1w x hx]; rfl
+  · intro x hx; rw [hDe, hx]; rfl
 
-lemma Mv_append (ρ : ℕ → Bool) (k out : ℕ) (I W : List ℕ) (gs : List Gate) (w : List Bool) :
-    Mv ρ k out (I ++ W) gs w =
-      (Mv ρ k out W gs w || I.any (fun i => (wiresOf (replG ρ k gs) w).getD i false)) := by
-  simp only [Mv, List.any_append]
-  cases (wiresOf (replG ρ k gs) w).getD out false <;>
-    cases I.any (fun i => (wiresOf (replG ρ k gs) w).getD i false) <;> simp
+theorem mono2_of (C : Circuit) (hC : FanInTwo C) (h0 : notCount C = 0) : Monotone2 C := by
+  intro g hg
+  refine ⟨?_, (hC g hg).2⟩
+  have hop := (hC g hg).1
+  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hop ⊢
+  rcases hop with h | h | h
+  · exact Or.inl h
+  · exact Or.inr h
+  · exfalso
+    unfold notCount at h0
+    rw [List.length_eq_zero_iff, List.filter_eq_nil_iff] at h0
+    exact h0 g hg (by simp [h, GateOp.eval])
 
-lemma Mv_cons_mono (ρ : ℕ → Bool) (m out : ℕ) (W : List ℕ) (g : Gate) (gs : List Gate)
-    (w : List Bool) (hop : g.op = GateOp.and ∨ g.op = GateOp.or) :
-    Mv ρ m out W (g :: gs) w = Mv ρ (m + 1) out W gs (step w g) := by
-  have : rg ρ m g = g := by rcases hop with hop | hop <;> simp only [rg, hop]
-  simp only [Mv, replG, this, wiresOf_cons]
 
-lemma Mv_cons_not (ρ : ℕ → Bool) (m out : ℕ) (W : List ℕ) (g : Gate) (gs : List Gate)
-    (w : List Bool) (hop : g.op = GateOp.not) (c : Bool) :
-    Mv (Function.update ρ m c) m out W (g :: gs) w = Mv ρ (m + 1) out W gs (w ++ [c]) := by
-  have h1 : replG (Function.update ρ m c) (m + 1) gs = replG ρ (m + 1) gs :=
-    replG_congr gs _ _ _ (fun j hj => by simp [Function.update, show j ≠ m by omega])
-  have h2 : step w (rg (Function.update ρ m c) m g) = w ++ [c] := by
-    simp only [rg, hop, Function.update_self, step]
-    cases c <;> simp [GateOp.eval]
-  simp only [Mv, replG, wiresOf_cons, h1, h2]
+theorem leF_trans {n : ℕ} {a b c : Fin n → Bool} (h1 : LeF a b) (h2 : LeF b c) : LeF a c :=
+  fun i hi => h2 i (h1 i hi)
 
-lemma step_not (g : Gate) (hop : g.op = GateOp.not) (w : List Bool) :
-    step w g = w ++ [!((g.inputs.map fun i => w.getD i false).headD false)] := by
-  simp [step, hop, GateOp.eval]
+theorem chain_sub {n : ℕ} (H : ℕ → Set (Fin n → Bool)) (hnest : ∀ t, H t ⊆ H (t + 1)) :
+    ∀ a d, H a ⊆ H (a + d)
+  | a, 0 => fun _ hx => hx
+  | a, d + 1 => fun x hx => hnest (a + d) (chain_sub H hnest a d hx)
 
-theorem key {n : ℕ} (G : ℕ → Set (Fin n → Bool)) (out : ℕ) :
-    ∀ (gs : List Gate) (P : (Fin n → Bool) → List Bool) (m : ℕ),
-      (∀ g ∈ gs, g.op = GateOp.and ∨ g.op = GateOp.or ∨ g.op = GateOp.not) →
-      (∀ x, (P x).length = m) →
-      (∀ x y, le' x y → LE' (P x) (P y)) →
-      ∀ a b (h : Fin n → Bool), a + 2 ^ cnt gs ≤ b → h ∈ G a →
-      (∀ j, a ≤ j → j ≤ b → ∀ x ∈ G j, le' h x → (wiresOf gs (P x)).getD out false = false) →
-      ∃ t h' ρ W, a ≤ t ∧ t < b ∧ h' ∈ G t ∧ le' h h' ∧ W.length ≤ cnt gs ∧
-        (∀ i ∈ W, i < m + gs.length) ∧
-        (∀ x, le' h' x → (wiresOf gs (P x)).getD out false = true →
-          Mv ρ m out W gs (P x) = true) ∧
-        (∀ x ∈ G (t + 1), le' h' x → Mv ρ m out W gs (P x) = false) := by
-  intro gs
-  induction gs with
-  | nil =>
-    intro P m _ _ _ a b h hab hh hC
-    simp only [cnt, List.filter_nil, List.length_nil, pow_zero] at hab
-    refine ⟨a, h, fun _ => false, [], le_rfl, by omega, hh, fun _ hi => hi, by simp, by simp,
-      ?_, ?_⟩
-    · intro x _ hx
-      simpa [Mv, replG] using hx
-    · intro x hx hle
-      have := hC (a + 1) (by omega) (by omega) x hx hle
-      simpa [Mv, replG] using this
-  | cons g gs ih =>
-    intro P m hops hlen hmono a b h hab hh hC
-    have hg := hops g List.mem_cons_self
-    have hops' : ∀ g ∈ gs, g.op = GateOp.and ∨ g.op = GateOp.or ∨ g.op = GateOp.not :=
-      fun g' hg' => hops g' (List.mem_cons_of_mem _ hg')
-    by_cases hnot : g.op = GateOp.not
-    ·
-      have hcnt : cnt (g :: gs) = cnt gs + 1 := by
-        simp [cnt, hnot, GateOp.eval]
-      rw [hcnt] at hab ⊢
-      rw [pow_succ] at hab
-      set c := cnt gs
-      let f : (Fin n → Bool) → Bool := fun x => (g.inputs.map fun i => (P x).getD i false).headD false
-      have hfm : ∀ x y, le' x y → f x = true → f y = true :=
-        fun x y hxy => head_mono _ _ _ (hmono x y hxy)
-      have hstep : ∀ x, step (P x) g = P x ++ [!(f x)] := fun x => step_not g hnot (P x)
-      by_cases hB : ∃ j, a ≤ j ∧ j + 2 ^ c ≤ b ∧ ∃ x0 ∈ G j, le' h x0 ∧ f x0 = true
-      · obtain ⟨j, haj, hjb, x0, hx0, hhx0, hfx0⟩ := hB
-        obtain ⟨t, h', ρ, W, hjt, htb, hh', hx0h', hW, hWi, hA, hBB⟩ :=
-          ih (fun x => P x ++ [false]) (m + 1) hops' (fun x => by simp [hlen])
-            (fun x y hxy => LE'_snoc _ _ _ _ (hmono x y hxy) (by rw [hlen, hlen]) (fun h => h))
-            j b x0 hjb hx0 (by
-              intro j' hj1 hj2 x hx hle
-              have hfx : f x = true := hfm _ _ hle hfx0
-              have := hC j' (by omega) hj2 x hx (fun i hi => hle i (hhx0 i hi))
-              rw [wiresOf_cons, hstep, hfx] at this
-              simpa using this)
-        refine ⟨t, h', Function.update ρ m false, W, by omega, htb, hh',
-          fun i hi => hx0h' i (hhx0 i hi), by omega, fun i hi => by
-            have := hWi i hi; simp at this ⊢; omega, ?_, ?_⟩
-        · intro x hle hx
-          rw [Mv_cons_not _ _ _ _ _ _ _ hnot]
-          have hfx : f x = true := hfm _ _ (fun i hi => hle i (hx0h' i hi)) hfx0
-          rw [wiresOf_cons, hstep, hfx] at hx
-          exact hA x hle (by simpa using hx)
-        · intro x hx hle
-          rw [Mv_cons_not _ _ _ _ _ _ _ hnot]
-          exact hBB x hx hle
-      · push Not at hB
-        have hA0 : ∀ j, a ≤ j → j + 2 ^ c ≤ b → ∀ x ∈ G j, le' h x → f x = false := by
-          intro j h1 h2 x hx hle
-          have := hB j h1 h2 x hx hle
-          simpa using this
-        obtain ⟨t, h', ρ, W, hat, htb, hh', hhh', hW, hWi, hA, hBB⟩ :=
-          ih (fun x => P x ++ [true]) (m + 1) hops' (fun x => by simp [hlen])
-            (fun x y hxy => LE'_snoc _ _ _ _ (hmono x y hxy) (by rw [hlen, hlen]) (fun h => h))
-            a (b - 2 ^ c) h (by omega) hh (by
-              intro j hj1 hj2 x hx hle
-              have hfx : f x = false := hA0 j hj1 (by omega) x hx hle
-              have := hC j hj1 (by omega) x hx hle
-              rw [wiresOf_cons, hstep, hfx] at this
-              simpa using this)
-        obtain ⟨I, hIl, hIm, hIf⟩ := pickW g.inputs m
-        have hfI : ∀ x, f x = I.any (fun i =>
-            (wiresOf (replG ρ (m + 1) gs) (P x ++ [true])).getD i false) := by
-          intro x
-          refine hIf (P x) (hlen x) _ (fun i hi => ?_)
-          rw [wiresOf_prefix _ _ i (by simp [hlen]; omega)]
-          exact getD_snoc _ _ _ (by rw [hlen]; exact hi)
-        refine ⟨t, h', Function.update ρ m true, I ++ W, hat, by omega, hh', hhh',
-          by simp; omega, fun i hi => ?_, ?_, ?_⟩
-        · rcases List.mem_append.1 hi with hi | hi
-          · have := hIm i hi; simp; omega
-          · have := hWi i hi; simp at this ⊢; omega
-        · intro x hle hx
-          rw [Mv_cons_not _ _ _ _ _ _ _ hnot, Mv_append, ← hfI x]
-          cases hfx : f x
-          · rw [wiresOf_cons, hstep, hfx] at hx
-            rw [hA x hle (by simpa using hx)]
-            rfl
-          · simp
-        · intro x hx hle
-          rw [Mv_cons_not _ _ _ _ _ _ _ hnot, Mv_append, ← hfI x, hBB x hx hle,
-            hA0 (t + 1) (by omega) (by omega) x hx (fun i hi => hle i (hhh' i hi))]
-          rfl
-    ·
-      have hop : g.op = GateOp.and ∨ g.op = GateOp.or := by
-        rcases hg with h1 | h1 | h1
-        · exact Or.inl h1
-        · exact Or.inr h1
-        · exact absurd h1 hnot
-      have hcnt : cnt (g :: gs) = cnt gs := by
-        rcases hop with h1 | h1 <;> simp [cnt, h1, GateOp.eval]
-      rw [hcnt] at hab ⊢
-      obtain ⟨t, h', ρ, W, hat, htb, hh', hhh', hW, hWi, hA, hBB⟩ :=
-        ih (fun x => step (P x) g) (m + 1) hops' (fun x => by simp [step, hlen])
-          (fun x y hxy => LE'_snoc _ _ _ _ (hmono x y hxy) (by rw [hlen, hlen])
-            (gate_mono g hop _ _ (hmono x y hxy)))
-          a b h hab hh (fun j h1 h2 x hx hle => hC j h1 h2 x hx hle)
-      refine ⟨t, h', ρ, W, hat, htb, hh', hhh', hW, fun i hi => by
-        have := hWi i hi; simp at this ⊢; omega, ?_, ?_⟩
-      · intro x hle hx
-        rw [Mv_cons_mono _ _ _ _ _ _ _ hop]
-        exact hA x hle hx
-      · intro x hx hle
-        rw [Mv_cons_mono _ _ _ _ _ _ _ hop]
-        exact hBB x hx hle
+theorem base (n T L s : ℕ) (H : ℕ → Set (Fin n → Bool)) (C : Circuit) (b : Fin n → Bool)
+    (hL : 1 ≤ L) (hb : b ∈ H 0)
+    (hf : ∀ t, t ≤ L → ∀ x ∈ H t, LeF b x → C.eval (List.ofFn x) = false)
+    (hC : FanInTwo C) (hs : C.size ≤ s) (h0 : notCount C = 0) :
+    ∃ t, t < L ∧ ∃ (h : Fin n → Bool) (M : Circuit), h ∈ H t ∧ LeF b h ∧ Monotone2 M ∧
+      M.size ≤ s + T ∧
+      (∀ x, LeF h x → C.eval (List.ofFn x) = true → M.eval (List.ofFn x) = true) ∧
+      (∀ x ∈ H (t + 1), LeF h x → M.eval (List.ofFn x) = false) :=
+  ⟨0, by omega, b, C, hb, fun i hi => hi, mono2_of C hC h0, by omega, fun x _ h => h,
+    fun x hx hbx => hf 1 hL x hx hbx⟩
 
-lemma addOrs_eval (n : ℕ) (x : List Bool) (hx : x.length = n) (W : List ℕ) :
-    ∀ C : Circuit, (∀ i ∈ W, i < n + C.gates.length) →
-      (addOrs n C W).eval x = (C.eval x || W.any (fun i => (C.wires x).getD i false)) := by
-  induction W with
-  | nil => intro C _; simp [addOrs]
-  | cons i W ih =>
-    intro C hW
-    simp only [addOrs]
-    have hlenw : (C.wires x).length = n + C.gates.length := by
-      have : ∀ (gs : List Gate) (w : List Bool), (wiresOf gs w).length = w.length + gs.length := by
-        intro gs
-        induction gs with
-        | nil => intro w; simp [wiresOf]
-        | cons g gs ih2 => intro w; rw [wiresOf_cons, ih2]; simp [step]; omega
-      exact (this C.gates x).trans (by rw [hx])
-    have hw' : (Circuit.wires ⟨C.gates ++ [⟨GateOp.or, [C.output, i]⟩], n + C.gates.length⟩ x)
-        = C.wires x ++ [C.eval x || (C.wires x).getD i false] := by
-      simp [Circuit.wires, List.foldl_append, GateOp.eval, Circuit.eval]
-    rw [ih _ (fun j hj => by have := hW j (List.mem_cons_of_mem _ hj); simp; omega)]
-    have hev : Circuit.eval ⟨C.gates ++ [⟨GateOp.or, [C.output, i]⟩], n + C.gates.length⟩ x
-        = (C.eval x || (C.wires x).getD i false) := by
-      simp only [Circuit.eval, hw']
-      rw [← hlenw]
-      simp [List.getD_eq_getElem?_getD]
-    rw [hev, hw']
-    have hj : ∀ j ∈ W, (C.wires x ++ [C.eval x || (C.wires x).getD i false]).getD j false
-        = (C.wires x).getD j false :=
-      fun j hj => getD_snoc _ _ _ (by rw [hlenw]; exact hW j (List.mem_cons_of_mem _ hj))
-    have hany : W.any (fun j => (C.wires x ++ [C.eval x || (C.wires x).getD i false]).getD j false)
-        = W.any (fun j => (C.wires x).getD j false) := by
-      rw [Bool.eq_iff_iff]
-      simp only [List.any_eq_true]
-      constructor
-      · rintro ⟨j, hjW, hjv⟩; exact ⟨j, hjW, by rw [← hj j hjW]; exact hjv⟩
-      · rintro ⟨j, hjW, hjv⟩; exact ⟨j, hjW, by rw [hj j hjW]; exact hjv⟩
-    rw [hany]
-    simp only [List.any_cons, Bool.or_assoc]
+theorem gen (n : ℕ) : ∀ (T L s : ℕ) (H : ℕ → Set (Fin n → Bool)) (C : Circuit) (b : Fin n → Bool),
+    2 ^ T ≤ L → (∀ t, H t ⊆ H (t + 1)) → b ∈ H 0 →
+    (∀ t, t ≤ L → ∀ x ∈ H t, LeF b x → C.eval (List.ofFn x) = false) →
+    FanInTwo C → C.size ≤ s → notCount C ≤ T →
+    ∃ t, t < L ∧ ∃ (h : Fin n → Bool) (M : Circuit), h ∈ H t ∧ LeF b h ∧ Monotone2 M ∧
+      M.size ≤ s + T ∧
+      (∀ x, LeF h x → C.eval (List.ofFn x) = true → M.eval (List.ofFn x) = true) ∧
+      (∀ x ∈ H (t + 1), LeF h x → M.eval (List.ofFn x) = false) := by
+  intro T
+  induction T with
+  | zero =>
+    intro L s H C b hL hnest hb hf hC hs hT
+    exact base n 0 L s H C b (by simpa using hL) hb hf hC hs (by omega)
+  | succ T ih =>
+    intro L s H C b hL hnest hb hf hC hs hT
+    have hpow : 2 ^ (T + 1) = 2 * 2 ^ T := by rw [pow_succ]; ring
+    have hpos : 1 ≤ 2 ^ T := Nat.one_le_two_pow
+    by_cases h0 : notCount C = 0
+    · exact base n (T + 1) L s H C b (by omega) hb hf hC hs h0
+    · have hc : 0 < notCount C := Nat.pos_of_ne_zero h0
+      obtain ⟨Bv, C0, D, hmono, hC0, hs0, hn0, he0, hD, hsD, hnD, heD, hDt⟩ := split n C hC hc
+      by_cases hex : ∃ h' ∈ H (2 ^ T), LeF b h' ∧ Bv h' = true
+      · obtain ⟨h', hh', hbh', hBh'⟩ := hex
+        obtain ⟨t', ht', h, M, hhH, hh'h, hM, hMs, hM1, hM2⟩ :=
+          ih (L - 2 ^ T) s (fun i => H (2 ^ T + i)) C0 h' (by omega) (fun t => hnest _) hh'
+            (by
+              intro t ht x hx hh'x
+              have hBx := hmono h' x hh'x hBh'
+              rw [he0 x hBx]
+              exact hf (2 ^ T + t) (by omega) x hx (leF_trans hbh' hh'x))
+            hC0 (by omega) (by omega)
+        refine ⟨2 ^ T + t', by omega, h, M, hhH, leF_trans hbh' hh'h, hM, by omega, ?_, ?_⟩
+        · intro x hxh hCx
+          apply hM1 x hxh
+          have hBx := hmono h' x (leF_trans hh'h hxh) hBh'
+          exact (he0 x hBx).trans hCx
+        · intro x hx hxh
+          exact hM2 x hx hxh
+      · have hex' : ∀ h' ∈ H (2 ^ T), LeF b h' → Bv h' = false := by
+          intro h' hh' hbh'
+          by_contra hne
+          exact hex ⟨h', hh', hbh', by simpa using hne⟩
+        obtain ⟨t, ht, h, M, hhH, hbh, hM, hMs, hM1, hM2⟩ :=
+          ih (2 ^ T) (s + 1) H D b le_rfl hnest hb
+            (by
+              intro t ht x hx hbx
+              obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le ht
+              have hx' : x ∈ H (2 ^ T) := by rw [hd]; exact chain_sub H hnest t d hx
+              have hBv := hex' x hx' hbx
+              exact (heD x hBv).trans (hf t (by omega) x hx hbx))
+            hD (by omega) (by omega)
+        refine ⟨t, by omega, h, M, hhH, hbh, hM, by omega, ?_, hM2⟩
+        intro x hxh hCx
+        apply hM1 x hxh
+        cases hBx : Bv x
+        · exact (heD x hBx).trans hCx
+        · exact hDt x hBx
 
-lemma addOrs_size (n : ℕ) (W : List ℕ) : ∀ C : Circuit, (addOrs n C W).size = C.size + W.length := by
-  induction W with
-  | nil => intro C; simp [addOrs]
-  | cons i W ih =>
-    intro C; simp only [addOrs]; rw [ih]; simp [Circuit.size]; omega
+end PEqualNP.Outside.L_clb_813
 
-lemma addOrs_mono (n : ℕ) (W : List ℕ) : ∀ C : Circuit, PEqualNP.MetaComplexity.Monotone2 C →
-    PEqualNP.MetaComplexity.Monotone2 (addOrs n C W) := by
-  induction W with
-  | nil => intro C h; simpa [addOrs] using h
-  | cons i W ih =>
-    intro C h
-    simp only [addOrs]
-    apply ih
-    intro g hg
-    rcases List.mem_append.1 hg with hg | hg
-    · exact h g hg
-    · simp at hg; subst hg; simp
 
-lemma replG_mono (ρ : ℕ → Bool) (gs : List Gate) : ∀ k,
-    (∀ g ∈ gs, g.op = GateOp.and ∨ g.op = GateOp.or ∨ g.op = GateOp.not) →
-    (∀ g ∈ gs, g.inputs.length ≤ 2) →
-    ∀ g ∈ replG ρ k gs, g.op ∈ ({GateOp.and, GateOp.or} : Set GateOp) ∧ g.inputs.length ≤ 2 := by
-  induction gs with
-  | nil => intro k _ _ g hg; simp [replG] at hg
-  | cons g gs ih =>
-    intro k hops hin g' hg'
-    simp only [replG, List.mem_cons] at hg'
-    rcases hg' with rfl | hg'
-    · rcases hops g List.mem_cons_self with h1 | h1 | h1
-      · simp only [rg, h1]; simp [hin g List.mem_cons_self]
-      · simp only [rg, h1]; simp [hin g List.mem_cons_self]
-      · simp only [rg, h1]; split_ifs <;> simp
-    · exact ih (k + 1) (fun g h => hops g (List.mem_cons_of_mem _ h))
-        (fun g h => hin g (List.mem_cons_of_mem _ h)) g' hg'
-
-end PEqualNP.Outside.L_clb_813_aux
-
-open PEqualNP.Outside.L_clb_813_aux in
-theorem PEqualNP.Outside.L_clb_813 : (
-  ∀ (n L s T : ℕ) (H : Fin (L + 1) → Set (Fin n → Bool)) (C : PEqualNP.CircuitLowerBounds.Circuit),
-    2 ^ T ≤ L →
-    (∀ t : Fin L, H ⟨t.val, Nat.lt_succ_of_lt t.isLt⟩ ⊆ H ⟨t.val + 1, Nat.succ_lt_succ t.isLt⟩) →
-    (fun _ : Fin n => false) ∈ H 0 →
-    (∀ (t : Fin (L + 1)) (x : Fin n → Bool), x ∈ H t → C.eval (List.ofFn x) = false) →
-    PEqualNP.MetaComplexity.FanInTwo C → C.size ≤ s →
-    (C.gates.filter (fun g => g.op.eval [true] = false)).length ≤ T →
-    ∃ (t : Fin L) (h : Fin n → Bool) (M : PEqualNP.CircuitLowerBounds.Circuit),
-      h ∈ H ⟨t.val, Nat.lt_succ_of_lt t.isLt⟩ ∧
-      PEqualNP.MetaComplexity.Monotone2 M ∧ M.size ≤ s + T ∧
-      (∀ x : Fin n → Bool, (∀ i : Fin n, h i = true → x i = true) →
-        C.eval (List.ofFn x) = true → M.eval (List.ofFn x) = true) ∧
-      (∀ x : Fin n → Bool, x ∈ H ⟨t.val + 1, Nat.succ_lt_succ t.isLt⟩ →
-        (∀ i : Fin n, h i = true → x i = true) → M.eval (List.ofFn x) = false)
-  ) := by
-  intro n L s T H C hL _ h0 hC hfan hsize hT
-  let G : ℕ → Set (Fin n → Bool) := fun j => if hj : j < L + 1 then H ⟨j, hj⟩ else ∅
-  have hG : ∀ j (hj : j < L + 1), G j = H ⟨j, hj⟩ := fun j hj => dite_eq_left hj
-  have hops : ∀ g ∈ C.gates, g.op = PEqualNP.CircuitLowerBounds.GateOp.and ∨
-      g.op = PEqualNP.CircuitLowerBounds.GateOp.or ∨ g.op = PEqualNP.CircuitLowerBounds.GateOp.not := by
-    intro g hg
-    have := (hfan g hg).1
-    simpa using this
-  have hcnt : cnt C.gates ≤ T := hT
-  have hpow : 0 + 2 ^ cnt C.gates ≤ L := by
-    have := Nat.pow_le_pow_right (by norm_num : 0 < 2) hcnt
-    omega
-  obtain ⟨t, h', ρ, W, -, htL, hh', -, hW, hWi, hA, hB⟩ :=
-    key G C.output C.gates (fun x => List.ofFn x) n hops (fun x => by simp)
-      (fun x y hxy i hi => by
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn] at hi ⊢
-        by_cases hin : i < n
-        · simp [hin] at hi ⊢; exact hxy _ hi
-        · simp [hin] at hi)
-      0 L (fun _ => false) hpow (by rw [hG 0 (by omega)]; exact h0)
-      (fun j _ hj x hx _ => by
-        rw [hG j (by omega)] at hx
-        exact hC _ x hx)
-  let M0 : PEqualNP.CircuitLowerBounds.Circuit := ⟨replG ρ n C.gates, C.output⟩
-  have hWi' : ∀ i ∈ W, i < n + M0.gates.length := by
-    intro i hi; rw [replG_length]; exact hWi i hi
-  refine ⟨⟨t, htL⟩, h', addOrs n M0 W, by rw [← hG t (by omega)]; exact hh', ?_, ?_, ?_, ?_⟩
-  · apply addOrs_mono
-    intro g hg
-    exact replG_mono ρ C.gates n hops (fun g hg => (hfan g hg).2) g hg
-  · rw [addOrs_size]
-    simp only [M0, PEqualNP.CircuitLowerBounds.Circuit.size, replG_length]
-    exact Nat.add_le_add hsize (hW.trans hcnt)
-  · intro x hle hx
-    rw [addOrs_eval n _ (by simp) W M0 hWi']
-    exact hA x hle hx
-  · intro x hx hle
-    rw [addOrs_eval n _ (by simp) W M0 hWi']
-    exact hB x (by rw [hG (t + 1) (by omega)]; exact hx) hle
+theorem PEqualNP.Outside.L_clb_813 : ∀ (n L s T : ℕ) (H : Fin (L + 1) → Set (Fin n → Bool)) (C : PEqualNP.CircuitLowerBounds.Circuit),
+  2 ^ T ≤ L →
+  (∀ t : Fin L, H ⟨t.val, Nat.lt_succ_of_lt t.isLt⟩ ⊆ H ⟨t.val + 1, Nat.succ_lt_succ t.isLt⟩) →
+  (fun _ : Fin n => false) ∈ H 0 →
+  (∀ (t : Fin (L + 1)) (x : Fin n → Bool), x ∈ H t → C.eval (List.ofFn x) = false) →
+  PEqualNP.MetaComplexity.FanInTwo C → C.size ≤ s →
+  (C.gates.filter (fun g => g.op.eval [true] = false)).length ≤ T →
+  ∃ (t : Fin L) (h : Fin n → Bool) (M : PEqualNP.CircuitLowerBounds.Circuit),
+    h ∈ H ⟨t.val, Nat.lt_succ_of_lt t.isLt⟩ ∧
+    PEqualNP.MetaComplexity.Monotone2 M ∧ M.size ≤ s + T ∧
+    (∀ x : Fin n → Bool, (∀ i : Fin n, h i = true → x i = true) →
+      C.eval (List.ofFn x) = true → M.eval (List.ofFn x) = true) ∧
+    (∀ x : Fin n → Bool, x ∈ H ⟨t.val + 1, Nat.succ_lt_succ t.isLt⟩ →
+      (∀ i : Fin n, h i = true → x i = true) → M.eval (List.ofFn x) = false) := by
+  intro n L s T H C h2 hnest h0 hfalse hC hs hT
+  let H' : ℕ → Set (Fin n → Bool) := fun k => H ⟨min k L, by omega⟩
+  have hH' : ∀ k (hk : k < L + 1), H' k = H ⟨k, hk⟩ := by
+    intro k hk
+    exact congrArg H (Fin.ext (Nat.min_eq_left (by omega)))
+  have hnest' : ∀ k, H' k ⊆ H' (k + 1) := by
+    intro k
+    by_cases hk : k < L
+    · rw [hH' k (by omega), hH' (k + 1) (by omega)]
+      exact hnest ⟨k, hk⟩
+    · have e : (⟨min k L, by omega⟩ : Fin (L + 1)) = ⟨min (k + 1) L, by omega⟩ :=
+        Fin.ext (by simp only; omega)
+      show H ⟨min k L, _⟩ ⊆ H ⟨min (k + 1) L, _⟩
+      rw [e]
+  have e0 : (⟨0, by omega⟩ : Fin (L + 1)) = 0 := Fin.ext (by simp)
+  obtain ⟨t, ht, h, M, hhH, -, hM, hMs, hM1, hM2⟩ :=
+    PEqualNP.Outside.L_clb_813.gen n T L s H' C (fun _ => false) h2 hnest'
+      (by rw [hH' 0 (by omega), e0]; exact h0)
+      (by
+        intro t ht x hx _
+        rw [hH' t (by omega)] at hx
+        exact hfalse ⟨t, by omega⟩ x hx)
+      hC hs hT
+  refine ⟨⟨t, ht⟩, h, M, ?_, hM, hMs, ?_, ?_⟩
+  · rw [hH' t (by omega)] at hhH
+    exact hhH
+  · intro x hxh hCx
+    exact hM1 x hxh hCx
+  · intro x hx hxh
+    have hx' : x ∈ H' (t + 1) := by
+      rw [hH' (t + 1) (by omega)]
+      exact hx
+    exact hM2 x hx' hxh
