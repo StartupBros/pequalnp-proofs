@@ -1,231 +1,149 @@
 import Mathlib
-import PEqualNP.Defs
 
 namespace PEqualNP.Outside.L_clb_797
 
-abbrev Col (k : ℕ) : Type :=
-  {f : (Fin k → Fin 3) → Fin 3 // ∀ x y : Fin k → Fin 3, (∀ i : Fin k, x i ≠ y i) → f x ≠ f y}
+theorem key3 : ∀ u v : Fin 3 → Fin 3, Function.Injective u →
+    (∀ a b, a ≠ b → v b ≠ u a) → v = u := by decide
 
-abbrev Per : Type := {π : Fin 3 → Fin 3 // π 0 ≠ π 1 ∧ π 0 ≠ π 2 ∧ π 1 ≠ π 2}
+theorem third : ∀ p q : Fin 3, ∃ c : Fin 3, c ≠ p ∧ c ≠ q := by decide
 
-def ext {m : ℕ} (t : Fin 3) (a : Fin m → Fin 3) : Fin (m + 1) → Fin 3 := Fin.cons t a
-
-theorem ext_zero {m : ℕ} (t : Fin 3) (a : Fin m → Fin 3) : ext t a 0 = t := by
-  simp [ext]
-
-theorem ext_succ {m : ℕ} (t : Fin 3) (a : Fin m → Fin 3) (i : Fin m) : ext t a i.succ = a i := by
-  simp [ext]
-
-theorem ext_tail {m : ℕ} (x : Fin (m + 1) → Fin 3) : ext (x 0) (Fin.tail x) = x := by
-  simp [ext]
-
-theorem tail_ext {m : ℕ} (t : Fin 3) (a : Fin m → Fin 3) : Fin.tail (ext t a) = a := by
-  simp [ext]
-
-theorem fin3 (P : Fin 3 → Prop) (h0 : P 0) (h1 : P 1) (h2 : P 2) (t : Fin 3) : P t := by
-  rcases t with ⟨v, hv⟩
-  have h : v = 0 ∨ v = 1 ∨ v = 2 := by omega
-  rcases h with rfl | rfl | rfl
-  · exact h0
-  · exact h1
-  · exact h2
-
-theorem third : ∀ x y : Fin 3, ∃ z : Fin 3, z ≠ x ∧ z ≠ y := by decide
-
-theorem plus : ∀ x : Fin 3, x ≠ x + 1 ∧ x ≠ x + 2 ∧ x + 1 ≠ x + 2 := by decide
-
-theorem rows1 : ∀ a0 a1 a2 b0 b1 b2 : Fin 3,
-    (a0 ≠ a1 ∧ a0 ≠ a2 ∧ a1 ≠ a2) →
-    (a0 ≠ b1 ∧ a0 ≠ b2 ∧ a1 ≠ b0 ∧ a1 ≠ b2 ∧ a2 ≠ b0 ∧ a2 ≠ b1) →
-    b0 = a0 ∧ b1 = a1 ∧ b2 = a2 := by decide +kernel
-
-set_option synthInstance.maxSize 8192 in
-set_option synthInstance.maxHeartbeats 800000 in
-theorem rows2 : ∀ a0 a1 a2 b0 b1 b2 c0 c1 c2 : Fin 3,
-    (a0 ≠ b1 ∧ a0 ≠ b2 ∧ a1 ≠ b0 ∧ a1 ≠ b2 ∧ a2 ≠ b0 ∧ a2 ≠ b1) →
-    (a0 ≠ c1 ∧ a0 ≠ c2 ∧ a1 ≠ c0 ∧ a1 ≠ c2 ∧ a2 ≠ c0 ∧ a2 ≠ c1) →
-    (b0 ≠ c1 ∧ b0 ≠ c2 ∧ b1 ≠ c0 ∧ b1 ≠ c2 ∧ b2 ≠ c0 ∧ b2 ≠ c1) →
-    (a0 ≠ a1 ∧ a0 ≠ a2 ∧ a1 ≠ a2) ∨ (a0 = a1 ∧ a1 = a2) := by decide +kernel
-
-theorem inj_of (π : Fin 3 → Fin 3) (h : π 0 ≠ π 1 ∧ π 0 ≠ π 2 ∧ π 1 ≠ π 2) :
-    ∀ t s : Fin 3, t ≠ s → π t ≠ π s := by
-  intro t
-  refine fin3 (fun t => ∀ s : Fin 3, t ≠ s → π t ≠ π s) ?_ ?_ ?_ t
-  · intro s
-    refine fin3 (fun s => (0 : Fin 3) ≠ s → π 0 ≠ π s) ?_ ?_ ?_ s
-    · intro h0; exact absurd rfl h0
-    · intro _; exact h.1
-    · intro _; exact h.2.1
-  · intro s
-    refine fin3 (fun s => (1 : Fin 3) ≠ s → π 1 ≠ π s) ?_ ?_ ?_ s
-    · intro _; exact fun e => h.1 e.symm
-    · intro h0; exact absurd rfl h0
-    · intro _; exact h.2.2
-  · intro s
-    refine fin3 (fun s => (2 : Fin 3) ≠ s → π 2 ≠ π s) ?_ ?_ ?_ s
-    · intro _; exact fun e => h.2.1 e.symm
-    · intro _; exact fun e => h.2.2 e.symm
-    · intro h0; exact absurd rfl h0
-
-theorem cross {m : ℕ} (f : (Fin (m + 1) → Fin 3) → Fin 3)
-    (hf : ∀ x y : Fin (m + 1) → Fin 3, (∀ i : Fin (m + 1), x i ≠ y i) → f x ≠ f y)
-    (a b : Fin m → Fin 3) (hab : ∀ i : Fin m, a i ≠ b i) (t s : Fin 3) (hts : t ≠ s) :
-    f (ext t a) ≠ f (ext s b) := by
-  apply hf
-  intro i
-  rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
-  · rw [ext_zero, ext_zero]
-    exact hts
-  · rw [ext_succ, ext_succ]
-    exact hab j
-
-theorem cross6 {m : ℕ} (f : (Fin (m + 1) → Fin 3) → Fin 3)
-    (hf : ∀ x y : Fin (m + 1) → Fin 3, (∀ i : Fin (m + 1), x i ≠ y i) → f x ≠ f y)
-    (a b : Fin m → Fin 3) (hab : ∀ i : Fin m, a i ≠ b i) :
-    f (ext 0 a) ≠ f (ext 1 b) ∧ f (ext 0 a) ≠ f (ext 2 b) ∧ f (ext 1 a) ≠ f (ext 0 b) ∧
-    f (ext 1 a) ≠ f (ext 2 b) ∧ f (ext 2 a) ≠ f (ext 0 b) ∧ f (ext 2 a) ≠ f (ext 1 b) :=
-  ⟨cross f hf a b hab 0 1 (by decide), cross f hf a b hab 0 2 (by decide),
-   cross f hf a b hab 1 0 (by decide), cross f hf a b hab 1 2 (by decide),
-   cross f hf a b hab 2 0 (by decide), cross f hf a b hab 2 1 (by decide)⟩
-
-theorem shape {m : ℕ} (f : (Fin (m + 1) → Fin 3) → Fin 3)
-    (hf : ∀ x y : Fin (m + 1) → Fin 3, (∀ i : Fin (m + 1), x i ≠ y i) → f x ≠ f y) :
-    (∃ π : Fin 3 → Fin 3, (π 0 ≠ π 1 ∧ π 0 ≠ π 2 ∧ π 1 ≠ π 2) ∧ ∀ x, f x = π (x 0)) ∨
-    (∃ h : (Fin m → Fin 3) → Fin 3,
-      (∀ a b : Fin m → Fin 3, (∀ i : Fin m, a i ≠ b i) → h a ≠ h b) ∧ ∀ x, f x = h (Fin.tail x)) := by
-  by_cases hex : ∃ a : Fin m → Fin 3,
-      f (ext 0 a) ≠ f (ext 1 a) ∧ f (ext 0 a) ≠ f (ext 2 a) ∧ f (ext 1 a) ≠ f (ext 2 a)
-  · left
-    obtain ⟨a, ha⟩ := hex
-    refine ⟨fun t => f (ext t a), ha, ?_⟩
-    have key : ∀ c : Fin m → Fin 3, ∀ t : Fin 3, f (ext t c) = f (ext t a) := by
-      intro c
-      choose th hth using third
-      have hab : ∀ i : Fin m, a i ≠ th (a i) (c i) := fun i => fun e => (hth (a i) (c i)).1 e.symm
-      have hbc : ∀ i : Fin m, th (a i) (c i) ≠ c i := fun i => (hth (a i) (c i)).2
-      have h1 := rows1 _ _ _ _ _ _ ha (cross6 f hf a (fun i => th (a i) (c i)) hab)
-      have hb : f (ext 0 (fun i => th (a i) (c i))) ≠ f (ext 1 (fun i => th (a i) (c i))) ∧
-          f (ext 0 (fun i => th (a i) (c i))) ≠ f (ext 2 (fun i => th (a i) (c i))) ∧
-          f (ext 1 (fun i => th (a i) (c i))) ≠ f (ext 2 (fun i => th (a i) (c i))) := by
-        rw [h1.1, h1.2.1, h1.2.2]
-        exact ha
-      have h2 := rows1 _ _ _ _ _ _ hb (cross6 f hf (fun i => th (a i) (c i)) c hbc)
-      intro t
-      refine fin3 (fun t => f (ext t c) = f (ext t a)) ?_ ?_ ?_ t
-      · exact h2.1.trans h1.1
-      · exact h2.2.1.trans h1.2.1
-      · exact h2.2.2.trans h1.2.2
-    intro x
-    have h := key (Fin.tail x) (x 0)
-    rw [ext_tail] at h
-    exact h
-  · right
-    have const : ∀ a : Fin m → Fin 3, f (ext 0 a) = f (ext 1 a) ∧ f (ext 1 a) = f (ext 2 a) := by
-      intro a
-      have h := rows2 (f (ext 0 a)) (f (ext 1 a)) (f (ext 2 a)) _ _ _ _ _ _
-        (cross6 f hf a (fun i => a i + 1) (fun i => (plus (a i)).1))
-        (cross6 f hf a (fun i => a i + 2) (fun i => (plus (a i)).2.1))
-        (cross6 f hf (fun i => a i + 1) (fun i => a i + 2) (fun i => (plus (a i)).2.2))
-      rcases h with h | h
-      · exact absurd ⟨a, h⟩ hex
-      · exact h
-    refine ⟨fun a => f (ext 0 a), ?_, ?_⟩
-    · intro a b hab
-      have h := cross f hf a b hab 0 1 (by decide)
-      rw [← (const b).1] at h
-      exact h
-    · intro x
-      have hc := const (Fin.tail x)
-      have h : ∀ t : Fin 3, f (ext t (Fin.tail x)) = f (ext 0 (Fin.tail x)) := by
-        intro t
-        refine fin3 (fun t => f (ext t (Fin.tail x)) = f (ext 0 (Fin.tail x))) ?_ ?_ ?_ t
-        · rfl
-        · exact hc.1.symm
-        · exact (hc.1.trans hc.2).symm
-      have h' := h (x 0)
-      rw [ext_tail] at h'
-      exact h'
-
-def emb (m : ℕ) : Col m ⊕ Per → Col (m + 1)
-  | Sum.inl h => ⟨fun x => h.1 (Fin.tail x),
-      fun x y hxy => h.2 (Fin.tail x) (Fin.tail y) (fun i => hxy i.succ)⟩
-  | Sum.inr π => ⟨fun x => π.1 (x 0), fun x y hxy => inj_of π.1 π.2 (x 0) (y 0) (hxy 0)⟩
-
-theorem emb_inl (m : ℕ) (h : Col m) (x : Fin (m + 1) → Fin 3) :
-    (emb m (Sum.inl h)).1 x = h.1 (Fin.tail x) := rfl
-
-theorem emb_inr (m : ℕ) (π : Per) (x : Fin (m + 1) → Fin 3) :
-    (emb m (Sum.inr π)).1 x = π.1 (x 0) := rfl
-
-theorem emb_inj (m : ℕ) : Function.Injective (emb m) := by
-  intro u v huv
-  have hfun : ∀ x, (emb m u).1 x = (emb m v).1 x := fun x => by rw [huv]
-  rcases u with h | π <;> rcases v with h' | π'
-  · congr 1
-    apply Subtype.ext
-    funext a
-    have e := hfun (ext 0 a)
-    rw [emb_inl, emb_inl, tail_ext] at e
-    exact e
-  · exfalso
-    have h0 := hfun (ext 0 (fun _ => 0))
-    have h1 := hfun (ext 1 (fun _ => 0))
-    rw [emb_inl, emb_inr, tail_ext, ext_zero] at h0 h1
-    exact π'.2.1 (h0.symm.trans h1)
-  · exfalso
-    have h0 := hfun (ext 0 (fun _ => 0))
-    have h1 := hfun (ext 1 (fun _ => 0))
-    rw [emb_inr, emb_inl, tail_ext, ext_zero] at h0 h1
-    exact π.2.1 (h0.trans h1.symm)
-  · congr 1
-    apply Subtype.ext
-    funext t
-    have e := hfun (ext t (fun _ => 0))
-    rw [emb_inr, emb_inr, ext_zero] at e
-    exact e
-
-theorem emb_surj (m : ℕ) : Function.Surjective (emb m) := by
-  rintro ⟨f, hf⟩
-  rcases shape f hf with ⟨π, hπ, hfx⟩ | ⟨h, hh, hfx⟩
-  · refine ⟨Sum.inr ⟨π, hπ⟩, ?_⟩
-    apply Subtype.ext
-    funext x
-    rw [emb_inr]
-    exact (hfx x).symm
-  · refine ⟨Sum.inl ⟨h, hh⟩, ?_⟩
-    apply Subtype.ext
-    funext x
-    rw [emb_inl]
-    exact (hfx x).symm
-
-theorem per_card : Nat.card Per = 6 := by
-  rw [Nat.card_eq_fintype_card]
-  decide +kernel
-
-theorem step (m : ℕ) : Nat.card (Col (m + 1)) = Nat.card (Col m) + 6 := by
-  have h := Nat.card_congr (Equiv.ofBijective (emb m) ⟨emb_inj m, emb_surj m⟩)
-  rw [← h, Nat.card_sum, per_card]
-
-theorem zero_card : Nat.card (Col 0) = 0 := by
-  have : IsEmpty (Col 0) :=
-    ⟨fun f => f.2 (fun i => i.elim0) (fun i => i.elim0) (fun i => i.elim0) rfl⟩
-  exact Nat.card_of_isEmpty
-
-end PEqualNP.Outside.L_clb_797
-
-theorem PEqualNP.Outside.L_clb_797 : (
-  ∀ k : ℕ,
-    Nat.card {f : (Fin k → Fin 3) → Fin 3 //
-      ∀ x y : Fin k → Fin 3, (∀ i : Fin k, x i ≠ y i) → f x ≠ f y} = 6 * k
-  ) := by
+theorem main : ∀ (k : ℕ) (f : (Fin (k+1) → Fin 3) → Fin 3),
+    (∀ x y : Fin (k+1) → Fin 3, (∀ i, x i ≠ y i) → f x ≠ f y) →
+    ∃ (i : Fin (k+1)) (σ : Fin 3 → Fin 3), Function.Injective σ ∧ ∀ x, f x = σ (x i) := by
   intro k
   induction k with
   | zero =>
-    have h := PEqualNP.Outside.L_clb_797.zero_card
-    rw [Nat.mul_zero]
-    exact h
-  | succ m ih =>
-    have h := PEqualNP.Outside.L_clb_797.step m
-    have ih' : Nat.card (PEqualNP.Outside.L_clb_797.Col m) = 6 * m := ih
-    show Nat.card (PEqualNP.Outside.L_clb_797.Col (m + 1)) = 6 * (m + 1)
-    omega
+    intro f hf
+    refine ⟨0, fun a => f (fun _ => a), ?_, ?_⟩
+    · intro a b hab
+      by_contra hne
+      exact hf (fun _ => a) (fun _ => b) (fun _ => hne) hab
+    · intro x
+      have : x = fun _ => x 0 := by
+        funext j; rw [Fin.eq_zero j]
+      simp only
+      rw [← this]
+  | succ k ih =>
+    intro f hf
+    have hP : ∀ (a b : Fin 3) (y y' : Fin (k+1) → Fin 3), a ≠ b → (∀ i, y i ≠ y' i) →
+        f (Fin.cons a y) ≠ f (Fin.cons b y') := by
+      intro a b y y' hab hy
+      apply hf
+      intro i
+      refine Fin.cases ?_ ?_ i
+      · simpa using hab
+      · intro j; simpa using hy j
+    have hdecomp : ∀ x : Fin (k+2) → Fin 3, x = Fin.cons (x 0) (Fin.tail x) := by
+      intro x; exact (Fin.cons_self_tail x).symm
+    by_cases hA : ∃ y : Fin (k+1) → Fin 3, Function.Injective (fun a => f (Fin.cons a y))
+    · obtain ⟨y, hy⟩ := hA
+      have step : ∀ y' : Fin (k+1) → Fin 3, (∀ i, y i ≠ y' i) →
+          (fun a => f (Fin.cons a y')) = (fun a => f (Fin.cons a y)) := by
+        intro y' hyy
+        apply key3 _ _ hy
+        intro a b hab
+        exact (hP b a y' y (Ne.symm hab) (fun i => (hyy i).symm))
+      refine ⟨0, fun a => f (Fin.cons a y), hy, ?_⟩
+      intro x
+      have hz : ∀ y' : Fin (k+1) → Fin 3, (fun a => f (Fin.cons a y')) = (fun a => f (Fin.cons a y)) := by
+        intro y'
+        let z : Fin (k+1) → Fin 3 := fun i => (third (y i) (y' i)).choose
+        have hz1 : ∀ i, y i ≠ z i := fun i => ((third (y i) (y' i)).choose_spec.1).symm
+        have hz2 : ∀ i, z i ≠ y' i := fun i => (third (y i) (y' i)).choose_spec.2
+        have e1 := step z hz1
+        have hzinj : Function.Injective (fun a => f (Fin.cons a z)) := by rw [e1]; exact hy
+        have e2 : (fun a => f (Fin.cons a y')) = (fun a => f (Fin.cons a z)) :=
+          key3 _ _ hzinj (fun a b hab => hP b a y' z (Ne.symm hab) (fun i => (hz2 i).symm))
+        rw [e2, e1]
+      have := congrFun (hz (Fin.tail x)) (x 0)
+      simp only at this ⊢
+      conv_lhs => rw [hdecomp x]
+      exact this
+    · push_neg at hA
+      have hB : ∀ y : Fin (k+1) → Fin 3, ∃ c p q : Fin 3, p ≠ q ∧ f (Fin.cons p y) = c ∧ f (Fin.cons q y) = c := by
+        intro y
+        have := hA y
+        simp only [Function.Injective, not_forall] at this
+        obtain ⟨p, q, hpq, hne⟩ := this
+        exact ⟨_, p, q, hne, rfl, hpq.symm⟩
+      choose g p q hpq hp hq using hB
+      have hg : ∀ y y' : Fin (k+1) → Fin 3, (∀ i, y i ≠ y' i) → g y ≠ g y' := by
+        intro y y' hyy heq
+        by_cases h : p y' = p y
+        · have h1 : p y' ≠ q y := by rw [h]; exact hpq y
+          have := hP (p y') (q y) y' y h1 (fun i => (hyy i).symm)
+          rw [hp y', hq y] at this
+          exact this heq.symm
+        · have := hP (p y') (p y) y' y h (fun i => (hyy i).symm)
+          rw [hp y', hp y] at this
+          exact this heq.symm
+      obtain ⟨i, σ, hσ, hgσ⟩ := ih g hg
+      have hsurj : Function.Surjective σ := Finite.injective_iff_surjective.mp hσ
+      have claim : ∀ (a : Fin 3) (y : Fin (k+1) → Fin 3), f (Fin.cons a y) = g y := by
+        intro a0 y
+        by_contra hne
+        obtain ⟨t, ht⟩ := hsurj (f (Fin.cons a0 y))
+        have hti : t ≠ y i := by
+          intro h
+          apply hne
+          rw [← ht, h, ← hgσ y]
+        let y' : Fin (k+1) → Fin 3 := fun j => if h : j = i then t else (third (y j) (y j)).choose
+        have hy1 : ∀ j, y j ≠ y' j := by
+          intro j
+          by_cases h : j = i
+          · subst h; simp only [y', dif_pos rfl]; exact hti.symm
+          · simp only [y', dif_neg h]; exact ((third (y j) (y j)).choose_spec.1).symm
+        have hgy' : g y' = f (Fin.cons a0 y) := by
+          rw [hgσ y', ← ht]
+          simp [y']
+        by_cases h : p y' = a0
+        · have h2 : q y' ≠ a0 := by rw [← h]; exact (hpq y').symm
+          have := hP (q y') a0 y' y h2 (fun j => (hy1 j).symm)
+          rw [hq y', hgy'] at this
+          exact this rfl
+        · have := hP (p y') a0 y' y h (fun j => (hy1 j).symm)
+          rw [hp y', hgy'] at this
+          exact this rfl
+      refine ⟨i.succ, σ, hσ, fun x => ?_⟩
+      have := claim (x 0) (Fin.tail x)
+      conv_lhs => rw [hdecomp x]
+      exact this.trans (hgσ _)
+
+end PEqualNP.Outside.L_clb_797
+
+theorem PEqualNP.Outside.L_clb_797 : ∀ k : ℕ,
+  Nat.card {f : (Fin k → Fin 3) → Fin 3 //
+    ∀ x y : Fin k → Fin 3, (∀ i : Fin k, x i ≠ y i) → f x ≠ f y} = 6 * k := by
+  intro k
+  cases k with
+  | zero =>
+    have : IsEmpty {f : (Fin 0 → Fin 3) → Fin 3 //
+        ∀ x y : Fin 0 → Fin 3, (∀ i : Fin 0, x i ≠ y i) → f x ≠ f y} :=
+      ⟨fun ⟨f, hf⟩ => hf (fun i => i.elim0) (fun i => i.elim0) (fun i => i.elim0) rfl⟩
+    simp [Nat.card_of_isEmpty]
+  | succ m =>
+    let Φ : Fin (m+1) × Equiv.Perm (Fin 3) → {f : (Fin (m+1) → Fin 3) → Fin 3 //
+        ∀ x y : Fin (m+1) → Fin 3, (∀ i : Fin (m+1), x i ≠ y i) → f x ≠ f y} :=
+      fun r => ⟨fun x => r.2 (x r.1), fun x y hxy h => hxy r.1 (r.2.injective h)⟩
+    have hinj : Function.Injective Φ := by
+      rintro ⟨i, σ⟩ ⟨j, τ⟩ h
+      have hf : ∀ x : Fin (m+1) → Fin 3, σ (x i) = τ (x j) := fun x => congrFun (congrArg Subtype.val h) x
+      have hij : i = j := by
+        by_contra hij
+        have e0 := hf (fun _ => 0)
+        have e1 := hf (Function.update (fun _ => (0 : Fin 3)) j 1)
+        rw [Function.update_of_ne hij] at e1
+        simp only [Function.update_self] at e1
+        have : τ 0 = τ 1 := by rw [← e0, ← e1]
+        exact absurd (τ.injective this) (by decide)
+      subst hij
+      have : σ = τ := Equiv.ext fun a => hf (fun _ => a)
+      rw [this]
+    have hsurj : Function.Surjective Φ := by
+      rintro ⟨f, hf⟩
+      obtain ⟨i, σ', hσ', h⟩ := PEqualNP.Outside.L_clb_797.main m f hf
+      refine ⟨(i, Equiv.ofBijective σ' (Finite.injective_iff_bijective.mp hσ')), Subtype.ext (funext fun x => (h x).symm)⟩
+    rw [← Nat.card_congr (Equiv.ofBijective Φ ⟨hinj, hsurj⟩), Nat.card_prod,
+      Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
+    simp [Fintype.card_perm]
+    ring
